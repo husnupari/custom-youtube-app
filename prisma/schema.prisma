@@ -1,0 +1,39 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model ApprovedVideo {
+  id             String    @id @default(cuid())
+  youtubeVideoId String    @unique
+  title          String
+  description    String?
+  thumbnailUrl   String
+  channelTitle   String
+  duration       String?
+  approvedAt     DateTime  @default(now())
+  revokedAt      DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([revokedAt])
+}
+
+model ApprovedPlaylist {
+  id                String    @id @default(cuid())
+  youtubePlaylistId String    @unique
+  title             String
+  description       String?
+  thumbnailUrl      String
+  channelTitle      String
+  approvedAt        DateTime  @default(now())
+  revokedAt         DateTime?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  @@index([revokedAt])
+}
