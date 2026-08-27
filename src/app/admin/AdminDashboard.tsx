@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useRef } from "react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 
@@ -62,6 +62,9 @@ export default function AdminDashboard() {
   // Track which IDs are approved for quick lookup in search results
   const [approvedVideoIds, setApprovedVideoIds] = useState<Set<string>>(new Set());
   const [approvedPlaylistIds, setApprovedPlaylistIds] = useState<Set<string>>(new Set());
+
+  // Preview modal
+  const [previewVideo, setPreviewVideo] = useState<SearchVideo | null>(null);
 
   const loadApproved = useCallback(async () => {
     setLoadingApproved(true);
@@ -312,32 +315,47 @@ export default function AdminDashboard() {
                         key={v.videoId}
                         className="flex gap-4 items-center bg-white rounded-xl border border-gray-200 p-4"
                       >
-                        <div className="relative w-28 aspect-video flex-shrink-0 rounded-lg overflow-hidden bg-gray-100">
+                        {/* Clickable thumbnail opens preview */}
+                        <button
+                          onClick={() => setPreviewVideo(v)}
+                          className="relative w-28 aspect-video flex-shrink-0 rounded-lg overflow-hidden bg-gray-100 group"
+                        >
                           {v.thumbnailUrl && (
                             <Image src={v.thumbnailUrl} alt={v.title} fill className="object-cover" sizes="112px" />
                           )}
+                          <div className="absolute inset-0 bg-black/40 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
+                            <span className="text-white text-2xl">▶</span>
+                          </div>
                           {v.duration && (
                             <div className="absolute bottom-1 right-1 bg-black/70 text-white text-xs px-1 rounded font-mono">
                               {v.duration}
                             </div>
                           )}
-                        </div>
+                        </button>
                         <div className="flex-1 min-w-0">
                           <p className="font-semibold text-gray-900 truncate">{v.title}</p>
                           <p className="text-sm text-gray-500">{v.channelTitle}</p>
                           <p className="text-xs text-gray-400 mt-1 line-clamp-1">{v.description}</p>
                         </div>
-                        <button
-                          onClick={() => approveVideo(v)}
-                          disabled={isApproved}
-                          className={`flex-shrink-0 px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
-                            isApproved
-                              ? "bg-green-100 text-green-700 cursor-default"
-                              : "bg-purple-600 text-white hover:bg-purple-700"
-                          }`}
-                        >
-                          {isApproved ? "✓ Approved" : "Approve"}
-                        </button>
+                        <div className="flex-shrink-0 flex gap-2">
+                          <button
+                            onClick={() => setPreviewVideo(v)}
+                            className="px-3 py-2 rounded-lg text-sm font-medium bg-gray-100 text-gray-700 hover:bg-gray-200 transition-colors"
+                          >
+                            Preview
+                          </button>
+                          <button
+                            onClick={() => approveVideo(v)}
+                            disabled={isApproved}
+                            className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
+                              isApproved
+                                ? "bg-green-100 text-green-700 cursor-default"
+                                : "bg-purple-600 text-white hover:bg-purple-700"
+                            }`}
+                          >
+                            {isApproved ? "✓ Approved" : "Approve"}
+                          </button>
+                        </div>
                       </div>
                     );
                   })}
@@ -451,6 +469,85 @@ export default function AdminDashboard() {
           </div>
         )}
       </main>
+
+      {/* Preview modal — admin only, not subject to the child allowlist */}
+      {previewVideo && (
+        <VideoPreviewModal
+          video={previewVideo}
+          isApproved={approvedVideoIds.has(previewVideo.videoId)}
+          onApprove={() => { approveVideo(previewVideo); setPreviewVideo(null); }}
+          onClose={() => setPreviewVideo(null)}
+        />
+      )}
+    </div>
+  );
+}
+
+function VideoPreviewModal({
+  video,
+  isApproved,
+  onApprove,
+  onClose,
+}: {
+  video: SearchVideo;
+  isApproved: boolean;
+  onApprove: () => void;
+  onClose: () => void;
+}) {
+  const overlayRef = useRef<HTMLDivElement>(null);
+
+  // Close on Escape key
+  useEffect(() => {
+    const handler = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    window.addEventListener("keydown", handler);
+    return () => window.removeEventListener("keydown", handler);
+  }, [onClose]);
+
+  return (
+    <div
+      ref={overlayRef}
+      className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4"
+      onClick={(e) => { if (e.target === overlayRef.current) onClose(); }}
+    >
+      <div className="bg-gray-900 rounded-2xl overflow-hidden w-full max-w-3xl shadow-2xl">
+        {/* Player */}
+        <div className="relative w-full aspect-video">
+          <iframe
+            src={`https://www.youtube-nocookie.com/embed/${video.videoId}?autoplay=1&rel=0&modestbranding=1`}
+            title={video.title}
+            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+            allowFullScreen
+            className="absolute inset-0 w-full h-full"
+          />
+        </div>
+
+        {/* Info + actions */}
+        <div className="p-4 flex items-start gap-4">
+          <div className="flex-1 min-w-0">
+            <p className="font-semibold text-white truncate">{video.title}</p>
+            <p className="text-sm text-gray-400">{video.channelTitle}</p>
+          </div>
+          <div className="flex gap-2 flex-shrink-0">
+            <button
+              onClick={onClose}
+              className="px-4 py-2 rounded-lg text-sm font-medium bg-gray-700 text-gray-200 hover:bg-gray-600 transition-colors"
+            >
+              Close
+            </button>
+            <button
+              onClick={onApprove}
+              disabled={isApproved}
+              className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
+                isApproved
+                  ? "bg-green-700 text-green-200 cursor-default"
+                  : "bg-purple-600 text-white hover:bg-purple-500"
+              }`}
+            >
+              {isApproved ? "✓ Approved" : "Approve"}
+            </button>
+          </div>
+        </div>
+      </div>
     </div>
   );
 }
